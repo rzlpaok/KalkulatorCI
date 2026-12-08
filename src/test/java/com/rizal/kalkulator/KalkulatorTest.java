@@ -1,8 +1,9 @@
 
 package com.rizal.kalkulator;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
 public class KalkulatorTest {
 
@@ -10,7 +11,7 @@ public class KalkulatorTest {
 
     @Test
     public void testTambah() {
-        assertEquals(15, kalkulator.tambah(10, 5));
+        assertEquals(99, kalkulator.tambah(10, 5));
     }
 
     @Test

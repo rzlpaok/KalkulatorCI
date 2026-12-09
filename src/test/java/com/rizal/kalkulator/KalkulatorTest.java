@@ -1,4 +1,3 @@
-
 package com.rizal.kalkulator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

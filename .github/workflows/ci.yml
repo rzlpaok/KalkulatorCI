@@ -50,21 +50,15 @@ jobs:
           echo "Using JAR: $JAR_FILE"
           cp "$JAR_FILE" target/app.jar
 
-      - name: Upload JAR to Server
-        uses: appleboy/scp-action@v0.1.7
+      - name: Setup SSH Key
+        uses: webfactory/ssh-agent@v0.9.0
         with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: rizal
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: "target/app.jar"
-          target: "/var/www/rizal.lumino.id/"
-          strip_components: 1
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Restart Spring Boot Service
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: rizal
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            sudo systemctl restart rizal-app.service
+      - name: Deploy JAR & Restart Service
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+        run: |
+          scp -o StrictHostKeyChecking=no -P "$SERVER_PORT" target/app.jar rizal@"$SERVER_HOST":/var/www/rizal.lumino.id/app.jar
+          ssh -o StrictHostKeyChecking=no -p "$SERVER_PORT" rizal@"$SERVER_HOST" "sudo systemctl restart rizal-app.service"

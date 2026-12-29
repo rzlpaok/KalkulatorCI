@@ -1,64 +1,88 @@
-name: Java CI/CD
+name: Python CI/CD
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   pull_request:
-    branches: ["main"]
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
-  build-and-test:
+  checkout:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+  build:
+    needs: checkout
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
-          java-version: '17'
-          distribution: 'temurin'
-          cache: maven
+          python-version: "3.11"
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build / Check Application
+        run: python -m compileall src tests api.py
 
-      - name: Build application
-        run: mvn -B -DskipTests package
-
-      - name: Run unit testing
-        run: mvn -B test
+  testing:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run Testing
+        run: python -m pytest tests/ -v
 
   deploy:
-    needs: build-and-test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: testing
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-          cache: maven
+      - name: Package Web App Bundle
+        run: tar -czf subnetcalc-web.tar.gz api.py templates requirements.txt src
 
-      - name: Build executable JAR
-        run: |
-          mvn -B -DskipTests package
-          JAR_FILE=$(find target -maxdepth 1 -type f -name "*.jar" ! -name "*-plain.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" | head -n 1)
-          echo "Using JAR: $JAR_FILE"
-          cp "$JAR_FILE" target/app.jar
+      - name: Upload Deployment Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: subnetcalc-web-release
+          path: subnetcalc-web.tar.gz
 
       - name: Setup SSH Key
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Deploy JAR & Restart Service
+      - name: Deploy, Install & Restart on Server
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 20500 }}
         run: |
-          scp -o StrictHostKeyChecking=no -P "$SERVER_PORT" target/app.jar rizal@"$SERVER_HOST":/var/www/rizal.lumino.id/app.jar
-          ssh -o StrictHostKeyChecking=no -p "$SERVER_PORT" rizal@"$SERVER_HOST" "sudo systemctl restart rizal-app.service"
+          scp -o StrictHostKeyChecking=no -P "$SERVER_PORT" subnetcalc-web.tar.gz diaz@"$SERVER_HOST":/var/www/diaz.lumino.id/subnetcalc-web.tar.gz
+          ssh -o StrictHostKeyChecking=no -p "$SERVER_PORT" diaz@"$SERVER_HOST" << 'EOF'
+            set -e
+            cd /var/www/diaz.lumino.id
+            tar -xzf subnetcalc-web.tar.gz -C /var/www/diaz.lumino.id
+            rm -f subnetcalc-web.tar.gz
+            [ -d .venv ] || python3 -m venv .venv
+            .venv/bin/pip install --upgrade pip -q
+            .venv/bin/pip install -r requirements.txt -q
+            sudo systemctl restart diaz-app.service
+          EOF
